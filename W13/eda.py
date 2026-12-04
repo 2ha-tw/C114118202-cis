@@ -142,3 +142,139 @@ fig.tight_layout()
 fig.savefig(FIG / "fig2_age_band_counts.png", dpi=150)
 
 print("\n圖已存：figures/fig1_pay0_default_rate.png、figures/fig2_age_band_counts.png")
+
+# ======================================================================
+# 5. 不確定性：Wilson 95% 信賴區間 + 檢定
+#    小樣本比例不能只看點估計；檢定只當「探索性」參考（同一份資料找出的分組）
+# ======================================================================
+from scipy import stats  # noqa: E402
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return (np.nan, np.nan)
+    p = k / n
+    den = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / den
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return (c - h) * 100, (c + h) * 100
+
+
+def ci_line(name, mask):
+    k, n = int(df.loc[mask, "default"].sum()), int(mask.sum())
+    lo, hi = wilson(k, n)
+    print(f"    {name:22s} {k:>3}/{n:<3} = {k / n * 100:6.2f}%   95% CI [{lo:5.1f}%, {hi:5.1f}%]")
+
+
+print("\n[5] 違約率 95% 信賴區間（Wilson）")
+ci_line("整體", df["default"].notna())
+ci_line("PAY_0 ≤ 0 未逾期", df["PAY_0"] <= 0)
+ci_line("PAY_0 ≥ 1 已逾期", df["PAY_0"] >= 1)
+ci_line("PAY_0 NULL（late）", df["PAY_0"].isna())
+ci_line("已逾期 + late", (df["PAY_0"] >= 1) | df["PAY_0"].isna())
+ci_line("BILL_AMT1 = 0 新戶", b == 0)
+ci_line("BILL_AMT1 > 0 有帳單", b > 0)
+ci_line("BILL_AMT1 NULL", b.isna())
+ci_line("AGE 25–35", df["AGE"].between(25, 35))
+ci_line("AGE 有效但非 25–35", df["AGE"].notna() & ~df["AGE"].between(25, 35))
+ci_line("AGE NULL", df["AGE"].isna())
+
+
+def chi2(label, groups):
+    tab = pd.crosstab(groups, df["default"])
+    chi, p, dof, exp = stats.chi2_contingency(tab)
+    small = (exp < 5).sum()
+    print(f"    {label}: χ²={chi:.2f}, df={dof}, p={p:.2g}（期望次數 <5 的格數：{small}）")
+    return p
+
+
+print("\n[5b] 卡方獨立性檢定（探索性；同一份資料找出的分組，不能當驗證）")
+chi2("PAY_0 三群（未逾期／已逾期／late）× default", df["PAY_GROUP"])
+chi2("BILL_AMT1 三群（0／>0／NULL）× default", df["BILL_GROUP"])
+chi2("MARITAL_STATUS（含 NULL）× default", df["MARITAL_STATUS"].fillna("NULL"))
+def two_by_two(mask_a, mask_b):
+    """[[A 組違約, A 組未違約], [B 組違約, B 組未違約]]"""
+    ka, na_ = int(df.loc[mask_a, "default"].sum()), int(mask_a.sum())
+    kb, nb = int(df.loc[mask_b, "default"].sum()), int(mask_b.sum())
+    return [[ka, na_ - ka], [kb, nb - kb]]
+
+
+t1 = two_by_two(df["PAY_0"] >= 1, df["PAY_0"] <= 0)
+print("    已逾期 vs 未逾期 Fisher 精確檢定：表 %s，勝算比 = %.2f, p = %.5f" % ((t1,) + tuple(stats.fisher_exact(t1))))
+t3 = two_by_two(df["PAY_0"].isna(), df["PAY_0"] >= 1)
+print("    late vs 已逾期 Fisher 精確檢定：表 %s，勝算比 = %.2f, p = %.4f" % ((t3,) + tuple(stats.fisher_exact(t3))))
+t2 = two_by_two(b == 0, b > 0)
+print("    新戶 vs 有帳單 Fisher 精確檢定：表 %s，勝算比 = %.2f, p = %.4f" % ((t2,) + tuple(stats.fisher_exact(t2))))
+t4 = two_by_two(df["AGE"].between(25, 35), df["AGE"].notna() & ~df["AGE"].between(25, 35))
+print("    25–35 vs 其他有效年齡 Fisher 精確檢定：表 %s，勝算比 = %.2f, p = %.4f" % ((t4,) + tuple(stats.fisher_exact(t4))))
+rho, p_rho = stats.spearmanr(df.dropna(subset=["PAY_0"])["PAY_0"], df.dropna(subset=["PAY_0"])["default"])
+print(f"    PAY_0（有值者）與 default 的 Spearman 等級相關：ρ = {rho:.3f}, p = {p_rho:.5f}")
+
+# ======================================================================
+# 6. 缺值機制：缺不缺，跟違約有沒有關？（缺值不隨機 → 刪除或補值都會造成偏誤）
+# ======================================================================
+print("\n[6] 缺值與違約（缺值組 vs 有值組）")
+for c in ["AGE", "MARITAL_STATUS", "PAY_0", "BILL_AMT1", "signup_at"]:
+    m = df[c].isna()
+    k1, n1 = int(df.loc[m, "default"].sum()), int(m.sum())
+    k0, n0 = int(df.loc[~m, "default"].sum()), int((~m).sum())
+    _, p = stats.fisher_exact([[k1, n1 - k1], [k0, n0 - k0]])
+    print(f"    {c:15s} 缺值 {k1}/{n1} = {k1 / n1 * 100:5.2f}%  有值 {k0}/{n0} = {k0 / n0 * 100:5.2f}%  Fisher p = {p:.3f}")
+print("    AGE 缺值 × PAY_0 缺值 交叉表：")
+print(pd.crosstab(df["AGE"].isna().map({True: "AGE 缺", False: "AGE 有"}),
+                  df["PAY_0"].isna().map({True: "PAY_0 缺(late)", False: "PAY_0 有"})).to_string())
+print("    如果只用「AGE 有值」的 49 列分析，PAY_0 分群的組成會變成：",
+      df.loc[df["AGE"].notna(), "PAY_GROUP"].value_counts().to_dict(),
+      "；全體是：", df["PAY_GROUP"].value_counts().to_dict())
+
+# ======================================================================
+# 7. 期間與代表性
+# ======================================================================
+print("\n[7] 期間與代表性")
+sa = pd.to_datetime(df["signup_at"], utc=True)
+print(f"    signup_at 有值 {int(sa.notna().sum())} 列，最早 {sa.min()}，最晚 {sa.max()}")
+print("    換成台北時間的日期分佈：", sa.dt.tz_convert("Asia/Taipei").dt.date.value_counts(dropna=False).to_dict())
+print("    → 有值的申請全部落在台北時間 2024-01-02 同一天，資料只代表單一批次，不能看季節或趨勢。")
+print(f"    有效年齡 49 列中：18–24 歲 {int(df['AGE'].between(18, 24).sum())}、25–35 歲 {int(df['AGE'].between(25, 35).sum())}、"
+      f"36 歲以上 {int((df['AGE'] >= 36).sum())}")
+
+# ======================================================================
+# 8. 業務試算：如果用 PAY_0 擋件，核准件違約率與「被擋比例」會怎樣？
+#    假設這 190 件原本全部核准（目前實際核准率未知，章程未知 1）
+# ======================================================================
+print("\n[8] 擋件規則試算（基準：190 件全部核准，違約率 24.74%）")
+rules = {
+    "擋 late": df["PAY_0"].isna(),
+    "擋 PAY_0 ≥ 2": df["PAY_0"] >= 2,
+    "擋 late + PAY_0 ≥ 2": df["PAY_0"].isna() | (df["PAY_0"] >= 2),
+    "擋 late + PAY_0 ≥ 1": df["PAY_0"].isna() | (df["PAY_0"] >= 1),
+}
+for name, rej in rules.items():
+    keep = ~rej
+    k, n = int(df.loc[keep, "default"].sum()), int(keep.sum())
+    caught = int(df.loc[rej, "default"].sum())
+    print(f"    {name:20s} 擋掉 {int(rej.sum()):>3} 件（{rej.mean() * 100:5.2f}%）"
+          f"，其中真違約 {caught}、誤擋 {int(rej.sum()) - caught}；核准件違約率 {k}/{n} = {k / n * 100:5.2f}%")
+print("    → 單靠 PAY_0，就算只擋 late 也要擋掉 16.32% 的申請，超過「核准率最多降 5 個百分點」；")
+print("      要在 5 個百分點內，必須是更細的風險分數排序（W14 特徵工程／建模），不能只用一條規則。")
+
+# 圖 3：缺值組 vs 有值組違約率
+fig, ax = plt.subplots(figsize=(7, 4))
+cols = ["AGE", "MARITAL_STATUS", "PAY_0", "BILL_AMT1", "signup_at"]
+miss_r = [df.loc[df[c].isna(), "default"].mean() * 100 for c in cols]
+have_r = [df.loc[df[c].notna(), "default"].mean() * 100 for c in cols]
+x = np.arange(len(cols))
+ax.bar(x - 0.2, have_r, 0.4, label="有值", color="#4C72B0")
+ax.bar(x + 0.2, miss_r, 0.4, label="缺值", color="#DD8452")
+for i, c in enumerate(cols):
+    ax.text(i + 0.2, miss_r[i] + 1, f"n={int(df[c].isna().sum())}", ha="center", fontsize=8)
+ax.axhline(n_def / N * 100, ls="--", c="gray", lw=1)
+ax.set_xticks(x)
+ax.set_xticklabels(cols, fontsize=9)
+ax.set_ylabel("違約率 (%)")
+ax.set_title(f"各欄缺值組與有值組的違約率（N={N}）")
+ax.set_ylim(0, 58)
+ax.legend()
+fig.tight_layout()
+fig.savefig(FIG / "fig3_missing_vs_default.png", dpi=150)
+print("\n圖已存：figures/fig3_missing_vs_default.png")
