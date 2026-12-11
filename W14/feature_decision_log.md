@@ -112,4 +112,8 @@ collection_flag 和 ID 在 W13 沒有分析過（collection_flag 是本週才出
 cd W14
 python feature_check.py
 ```
-輸入 `../W12/credit-clean.csv`（190 列）。需要 pandas、numpy、scipy、scikit-learn；random seed 固定 42，不連網。訓練模擬的數字來自課程網站，無法用這支程式重現。
+- 輸入：`../W12/credit-clean.csv`（190 列）
+- random seed：42（固定值；`feature_check.py` 的 `RANDOM_SEED = 42`，交叉驗證的切分和排列檢定都用它）
+- 我把腳本連續跑兩次，兩次輸出完全相同（MD5 相同）。
+- 需要 pandas、numpy、scipy、scikit-learn；不連網。
+訓練模擬的數字來自課程網站，無法用這支程式重現。

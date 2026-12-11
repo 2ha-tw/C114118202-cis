@@ -92,7 +92,7 @@ W14 啟動會議上 Claire 轉達了三項變更（系統編號 CR001，套用�
 | 個人工位「模型訓練模擬」 | 五組特徵的判定與 AUC（明細在 `feature_decision_log.md`） |
 | 個人工位「專案現況」 | SOW 1.0 → 1.1、DoD 1.0；資料成果與模型成果被標為需要修訂；模型版本 v3 |
 | 本週原始資料 `credit-dirty.csv` | 欄位清單，確認沒有 collection_flag |
-| `W14/feature_check.py` | 本機的資料檢查數字 |
+| `W14/feature_check.py` | 本機的資料檢查數字（random seed：42，固定值，重跑結果相同） |
 | W11–W13 的既有成果 | 章程、里程碑、清洗管線、EDA 報告、商業假設 |
 
 ## 限制

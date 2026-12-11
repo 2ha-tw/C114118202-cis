@@ -14,7 +14,8 @@ cd W14
 python feature_check.py
 ```
 - 輸入是 `../W12/credit-clean.csv`（190 列）。
-- 需要 pandas、numpy、scipy、scikit-learn；random seed 固定 42，不連網。
+- random seed：42（固定值，`RANDOM_SEED = 42`）。
+- 需要 pandas、numpy、scipy、scikit-learn；不連網。
 - 訓練模擬的 AUC 來自課程網站的工具，這支程式重現不了；兩邊的數字在文件裡分開記錄。
 
 ## 尚未驗證／限制

@@ -3,12 +3,13 @@
 輸入：../W12/credit-clean.csv（190 列；W12 clean_credit_data.py 的輸出）
 輸出：終端機印出 feature_decision_log.md、change_impact_analysis.md 引用的所有本機數字
 執行：cd W14 && python feature_check.py
-需要：pandas、numpy、scipy、scikit-learn；固定 random seed = 42，不連網
+需要：pandas、numpy、scipy、scikit-learn；random seed 固定為 42（RANDOM_SEED），不連網
 
 注意：本週資料沒有 collection_flag 欄位，所以這支程式「不能」驗證它。
       collection_flag 的判斷來自 Leo／Ethan 的對話與網站的模型訓練模擬，
       這裡只能用同樣是事後欄位的 LEAK_FUTURE_DEFAULT 示範洩漏長什麼樣子。
 """
+import random
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,9 @@ from sklearn.model_selection import RepeatedStratifiedKFold
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-SEED = 42
+RANDOM_SEED = 42  # 固定 seed：交叉驗證的切分、排列檢定都用它，同一份資料重跑結果相同
+random.seed(RANDOM_SEED)
+np.random.seed(RANDOM_SEED)
 HERE = Path(__file__).resolve().parent
 SRC = HERE.parent / "W12" / "credit-clean.csv"
 
@@ -92,7 +95,7 @@ print(f"日期損毀者違約 {a}/{b} = {a / b * 100:.2f}%；有效者 {c}/{d} =
 # ---------------------------------------------------------------- 4. 交叉驗證
 def cv_auc(X, label):
     """5 折分層 × 重複 20 次；回傳訓練 AUC、驗證 AUC 的平均與標準差"""
-    rskf = RepeatedStratifiedKFold(n_splits=5, n_repeats=20, random_state=SEED)
+    rskf = RepeatedStratifiedKFold(n_splits=5, n_repeats=20, random_state=RANDOM_SEED)
     tr, va = [], []
     Xv = X.to_numpy(dtype=float)
     for tr_idx, va_idx in rskf.split(Xv, y):
@@ -130,7 +133,7 @@ def assoc(a, b, name):
     v = np.sqrt(chi2 / (n * (min(t.shape) - 1)))
     mi = mutual_info_score(a, b)
     # 排列檢定：打亂後互資訊有多常 ≥ 實際值
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(RANDOM_SEED)
     bv = np.asarray(b)
     perm = [mutual_info_score(a, rng.permutation(bv)) for _ in range(2000)]
     p_perm = (np.sum(np.array(perm) >= mi) + 1) / (len(perm) + 1)
